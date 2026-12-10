@@ -37,6 +37,8 @@ class BiObjectiveLinearSVM:
         for c in Cs:
             C.value = c
             prob.solve(solver=self.solver)
+            if prob.status not in ("optimal", "optimal_inaccurate"):
+                continue
             out.append(dict(param=c, f1=f1.value, f2=f2.value, w=w.value.copy(), b=float(b.value)))
         return out
 
@@ -56,4 +58,4 @@ class BiObjectiveLinearSVM:
 
     @staticmethod
     def predict(sol, X):
-        return np.sign(X @ sol["w"] + sol["b"])
+        return np.where(X @ sol["w"] + sol["b"] >= 0, 1, -1)

@@ -20,6 +20,8 @@ def test_weighted_sum_matches_sklearn():
     sol = BiObjectiveLinearSVM().weighted_sum(X, y, [1.0])[0]
     ref = SVC(kernel="linear", C=1.0, tol=1e-8).fit(X, y)
     assert np.allclose(sol["w"], ref.coef_.ravel(), atol=1e-3)
+    assert np.isclose(sol["b"], ref.intercept_[0], atol=1e-3)
+    assert np.array_equal(BiObjectiveLinearSVM.predict(sol, X), ref.predict(X))
 
 
 def test_epsilon_constraint_is_monotone():
