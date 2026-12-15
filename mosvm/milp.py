@@ -154,10 +154,12 @@ class SparseSVMMILP:
             v0 = self._values(self._solve(cost, caps, M_use))
             sel = np.ones(self.p, bool) if full_support else v0["z"] == 1
             f1_free = self._solve_lp_f1(lp_caps, sel)
-            rc = dict(lp_caps, f1=self._cap("f1", min(v0["f1"], f1_free)))
+            # f1_free is the exact loss of the selected support; it can exceed
+            # the MILP value by the integrality tolerance (z_j ~ 1e-6 > 0)
+            rc = dict(lp_caps, f1=self._cap("f1", f1_free))
             v = self._values(self._solve(self.cost["f3"], rc, None, integer=False, zero=~sel))
             # report the optimal value; the refined w reaches it up to rtol
-            v["f1_w"], v["f1"] = v["f1"], min(v0["f1"], f1_free)
+            v["f1_w"], v["f1"] = v["f1"], f1_free
             v["f2"], v["M"], v["f1_milp"] = v["nnz"], M_use, v0["f1"]
             if fixed:
                 return v
