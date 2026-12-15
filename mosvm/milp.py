@@ -228,14 +228,17 @@ class SparseSVMMILP:
         Each weighted sum l1 f1 + l2 f2 is one MILP.
         """
         t, s = time.perf_counter(), self.n_solves
+        calls = []
 
         def solve_weighted(l1, l2):
+            calls.append((l1, l2))
             v = self._solve_refine(l1 * self.cost["f1"] + l2 * self.cost["f2"], {})
             return (v["f1"], v["f2"]), v
 
         out = dichotomic_search(solve_weighted, ((left["f1"], left["f2"]), left),
                                 ((right["f1"], right["f2"]), right), tol=tol)
-        self.supported_stats_ = dict(time=time.perf_counter() - t, n_solves=self.n_solves - s)
+        self.supported_stats_ = dict(time=time.perf_counter() - t, n_solves=self.n_solves - s,
+                                     n_weighted_sums=len(calls))
         return [v for _, v in out]
 
     def representation_3obj(self, front, n_eps=8):

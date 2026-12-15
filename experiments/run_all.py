@@ -22,6 +22,7 @@ MILP_N_SUB = 300
 def log(msg):
     print(f"[run_all] {msg}", flush=True)
 
+T_START = time.perf_counter()
 FIG = os.path.join(os.path.dirname(__file__), "..", "figures")
 os.makedirs(FIG, exist_ok=True)
 results = {}
@@ -44,7 +45,7 @@ F_ws = np.array([[s["f1"], s["f2"]] for s in ws])
 F_dic = np.array([[s["f1"], s["f2"]] for s in dic])
 F_ec = np.array([[s["f1"], s["f2"]] for s in ec])
 ref = np.array([F_ec[:, 0].max() * 1.05, F_ec[:, 1].max() * 1.05])
-results["linear"] = dict(hv_weighted_sum=hypervolume_2d(F_ws, ref),
+results["linear"] = dict(dichotomic_tol=1e-3, hv_weighted_sum=hypervolume_2d(F_ws, ref),
                          hv_epsilon_constraint=hypervolume_2d(F_ec, ref),
                          hv_dichotomic=hypervolume_2d(F_dic, ref),
                          n_points_ws=len(F_ws), n_points_ec=len(F_ec), n_points_dichotomic=len(F_dic),
@@ -126,7 +127,9 @@ def test_error(v):
 
 F_ex = np.array([[v["f1"], v["f2"]] for v in front], float)
 results["milp"] = dict(
-    n_train=int(len(Xm_s)), n_features=int(milp.p), subsampled=bool(len(Xm_s) < len(Xtr)),
+    n_train=int(len(Xm_s)), n_train_full=int(len(Xtr)), n_test=int(len(Xte)),
+    n_features=int(milp.p), subsampled=bool(len(Xm_s) < len(Xtr)),
+    feature_names=[str(f) for f in load_breast_cancer().feature_names],
     big_M_initial=float(M0), big_M_final=float(milp.M), big_M_events=milp.events,
     big_M_warnings=bigm_warnings,
     n_nondominated=len(front),
@@ -135,7 +138,8 @@ results["milp"] = dict(
     n_nonsupported=int(sum(not v["supported"] for v in front)),
     n_found_by_dichotomy=len(sup),
     time_exact_front_s=milp.front_stats_["time"], n_milp_exact_front=len(milp.front_stats_["sweep"]),
-    time_dichotomic_s=milp.supported_stats_["time"], n_weighted_sums=milp.supported_stats_["n_solves"],
+    time_dichotomic_s=milp.supported_stats_["time"], n_weighted_sums=milp.supported_stats_["n_weighted_sums"],
+    n_solver_calls_dichotomic=milp.supported_stats_["n_solves"], n_solver_calls_exact_front=milp.front_stats_["n_solves"],
     time_representation_3obj_s=milp.rep_stats_["time"], n_points_representation_3obj=len(rep),
     front=[dict(k=int(v["f2"]), hinge_loss=v["f1"], l1_norm=v["f3"],
                 features=np.flatnonzero(np.abs(v["w"]) > 1e-7).tolist(),
@@ -163,7 +167,8 @@ ks = sorted({v["f2"] for v in rep if v["f2"] > 0})
 for i, k in enumerate(ks):
     P = np.array(sorted([(v["f3"], v["f1"]) for v in rep if v["f2"] == k]))
     ax[1].plot(P[:, 0], P[:, 1], "o-", ms=3, c=cmap(i / max(1, len(ks) - 1)), label=f"k = {k}")
-ax[1].set_xlabel(r"$f_3 = \|w\|_1$")
+ax[1].set_xscale("log")
+ax[1].set_xlabel(r"$f_3 = \|w\|_1$ (log scale)")
 ax[1].set_ylabel(r"$f_1$ (hinge loss)")
 ax[1].set_title("Representation of the (f1, f2, f3) non-dominated set")
 ax[1].legend(fontsize=7, ncol=2)
@@ -171,7 +176,8 @@ fig.tight_layout(); fig.savefig(os.path.join(FIG, "milp_fronts.png"), dpi=150)
 
 # ---------- Part 4: exact front vs NSGA-II on feature masks ----------
 t0 = time.perf_counter()
-res_ga = select_features_nsga2(milp, pop_size=40, n_gen=60, seed=0)
+GA_POP, GA_GEN = 40, 60
+res_ga = select_features_nsga2(milp, pop_size=GA_POP, n_gen=GA_GEN, seed=0)
 t_ga = time.perf_counter() - t0
 log(f"NSGA-II on masks: {t_ga:.1f} s")
 F_ga = np.unique(np.round(res_ga.F, 9), axis=0)
@@ -186,6 +192,7 @@ results["exact_vs_nsga2"] = dict(
     hv_relative_gap=(hv_ex - hv_ga) / hv_ex,
     n_exact_points=len(F_ex), n_nsga2_points=len(F_ga), n_exact_points_found_by_nsga2=int(n_found),
     time_exact_s=milp.front_stats_["time"], time_nsga2_s=t_ga,
+    nsga2_pop_size=GA_POP, nsga2_generations=GA_GEN,
     nsga2_evaluations=int(res_ga.algorithm.evaluator.n_eval), nsga2_distinct_lps=int(res_ga.n_distinct_lp),
     nsga2_front=[dict(hinge_loss=float(a), k=int(b)) for a, b in F_ga],
 )
@@ -213,6 +220,7 @@ with open(os.path.join(JL, "front_python.csv"), "w", newline="") as f:
     for v in front:
         wr.writerow([int(v["f2"]), repr(float(v["f1"]))])
 
+results["time_total_s"] = time.perf_counter() - T_START
 with open(os.path.join(FIG, "results.json"), "w") as f:
     json.dump(results, f, indent=2, default=float)
 print(json.dumps(results["linear"], indent=2))
