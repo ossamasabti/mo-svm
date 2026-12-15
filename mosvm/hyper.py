@@ -37,3 +37,41 @@ def tune_rbf_svm_nsga2(X, y, pop_size=30, n_gen=25, seed=0):
     problem = SVMSelectionProblem(X, y, seed=seed)
     res = minimize(problem, NSGA2(pop_size=pop_size), ("n_gen", n_gen), seed=seed, verbose=False)
     return res
+
+
+# ---------------------------------------------------------------------------
+# Feature selection for the linear SVM with NSGA-II (approximate counterpart
+# of the exact epsilon-constraint front of mosvm.milp).
+# ---------------------------------------------------------------------------
+from pymoo.core.problem import Problem
+from pymoo.operators.crossover.pntx import TwoPointCrossover
+from pymoo.operators.mutation.bitflip import BitflipMutation
+from pymoo.operators.sampling.rnd import BinaryRandomSampling
+
+
+class FeatureMaskProblem(Problem):
+    """Binary masks m in {0,1}^p; objectives (f1, f2) = (min hinge loss with
+    the features outside m fixed to 0, |m|). Each f1 is one LP, cached."""
+
+    def __init__(self, milp_model):
+        p = milp_model.p
+        super().__init__(n_var=p, n_obj=2, xl=0, xu=1, vtype=bool)
+        self.model, self.cache = milp_model, {}
+
+    def f1(self, mask):
+        key = np.asarray(mask, bool).tobytes()
+        if key not in self.cache:
+            self.cache[key] = self.model.restricted_hinge(np.asarray(mask, bool))
+        return self.cache[key]
+
+    def _evaluate(self, M, out, *args, **kwargs):
+        out["F"] = np.array([[self.f1(m), m.sum()] for m in np.asarray(M, bool)], float)
+
+
+def select_features_nsga2(milp_model, pop_size=40, n_gen=60, seed=0):
+    problem = FeatureMaskProblem(milp_model)
+    algo = NSGA2(pop_size=pop_size, sampling=BinaryRandomSampling(), crossover=TwoPointCrossover(),
+                 mutation=BitflipMutation(), eliminate_duplicates=True)
+    res = minimize(problem, algo, ("n_gen", n_gen), seed=seed, verbose=False)
+    res.n_distinct_lp = len(problem.cache)
+    return res
