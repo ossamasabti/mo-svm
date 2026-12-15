@@ -115,6 +115,19 @@ Observations:
 * The last point has zero hinge loss (the 300 training points are linearly separable with 5 features), but only with $\|w\|_1 \approx 8822$: this nearly degenerate model is what triggered the big-M increases, and it shows why the norm $f_3$ is a useful third objective.
 * On this small instance NSGA-II recovers the whole exact front. The exact method still brings what the heuristic cannot: a certificate that no better trade-off exists, and the non-supported point with the same guarantee.
 
+## Julia port
+
+The folder `julia/` rewrites part 3a in Julia with JuMP and HiGHS: same formulation, same choice of M and big-M checks, same ε-constraint sweep on $k$. The data are read from the CSV file exported by `run_all.py`, and a second script checks that both fronts have the same values of $k$ and the same hinge losses (absolute tolerance $10^{-5}$ plus relative tolerance $10^{-6}$).
+
+```bash
+python experiments/run_all.py                      # writes julia/data/*.csv
+julia --project=julia -e "using Pkg; Pkg.instantiate()"
+julia --project=julia julia/sparse_svm_front.jl    # writes julia/data/front_julia.csv
+julia --project=julia julia/compare_fronts.jl      # exit code 0 if the fronts coincide
+```
+
+Tested with Julia 1.13.5, JuMP 1.33 and HiGHS.jl 1.29.
+
 ## Limitations and next steps
 
 * **Instance size.** The exact front is computed on 300 training points and 30 features. The MILP time grows quickly with $k$, because the big-M relaxation is weak; NSGA-II is fast here but gives no guarantee.
@@ -130,6 +143,7 @@ mosvm/primal.py      bi-objective linear SVM (weighted sum, epsilon-constraint, 
 mosvm/milp.py        sparse linear SVM as a multi-objective MILP (scipy milp / HiGHS)
 mosvm/hyper.py       NSGA-II: RBF SVM model selection, and feature masks for the MILP problem
 experiments/run_all.py   reproduces every figure and figures/results.json
+julia/               JuMP + HiGHS port of the exact (f1, f2) front
 tests/               unit tests (pytest)
 ```
 
