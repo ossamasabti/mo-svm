@@ -1,4 +1,5 @@
 numpy
+scipy>=1.9
 scikit-learn
 cvxpy
 pymoo
